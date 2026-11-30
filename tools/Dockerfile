@@ -30,4 +30,17 @@ ENV CMAKE_PREFIX_PATH=/opt/qt
 COPY tools/install-qt-software-opacity.sh tools/qt-software-opacity.patch tools/qt-software-opacity.cpp tools/check-qt-software-opacity.sh /usr/local/lib/avelino/
 COPY tools/install-qt-software-rectangle.sh tools/qt-software-rectangle.patch tools/qt-software-rectangle.cpp tools/check-qt-software-rectangle.sh /usr/local/lib/avelino/
 RUN bash /usr/local/lib/avelino/install-qt-software-opacity.sh
+# Ubuntu's libsqlite3-0 3.45.1-1ubuntu2.9 backported a ROWID-in-view change that
+# breaks Tracker 3.7 queries ("ambiguous column name: ROWID"), so the private
+# test index never answers; 3.45.1-1ubuntu2.11 reverts it (LP: #2174360). A
+# cached apt layer can keep the regressed library, so upgrade it here and refuse
+# that exact build.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends --only-upgrade libsqlite3-0 libsqlite3-dev \
+    && rm -rf /var/lib/apt/lists/* \
+    && sqlite_version="$(dpkg-query -W -f='${Version}' libsqlite3-0)" \
+    && if [ "$sqlite_version" = 3.45.1-1ubuntu2.9 ]; then \
+         echo "libsqlite3-0 $sqlite_version breaks Tracker indexed search (LP: #2174360)" >&2; exit 1; \
+       fi \
+    && echo "libsqlite3-0 $sqlite_version"
 WORKDIR /work
